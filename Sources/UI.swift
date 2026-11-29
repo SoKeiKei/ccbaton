@@ -869,6 +869,8 @@ struct ClaudeAccountBarApp: App {
     @StateObject private var model = Model()
     init() {
         let args = CommandLine.arguments
+        // 命令行用法（见 CLI.swift）：做完就退出，不建界面
+        if let cli = cliArguments(args) { exit(runCLI(cli)) }
         // 启动脚本用它核对独立终端登录的是不是所选账号：0 是，1 不是
         if let i = args.firstIndex(of: "--check-terminal-login") {
             exit(i + 2 < args.count && terminalLoginMatches(dir: args[i + 1], key: args[i + 2]) ? 0 : 1)
@@ -900,6 +902,7 @@ struct ClaudeAccountBarApp: App {
         if args.contains("--multitest") { exit(MainActor.assumeIsolated { runMultiTest() }) }
         if args.contains("--desktoptest") { exit(MainActor.assumeIsolated { runDesktopTest() }) }
         if args.contains("--statusmenutest") { exit(MainActor.assumeIsolated { runStatusMenuTest() }) }
+        if args.contains("--clitest") { exit(runCLITest()) }
         if args.contains("--migratetest") { exit(MainActor.assumeIsolated { runMigrationTest() }) }
         if args.contains("--updatetest") { exit(MainActor.assumeIsolated { runUpdateTest() }) }
         if args.contains("--robusttest") { exit(MainActor.assumeIsolated { runRobustTest() }) }

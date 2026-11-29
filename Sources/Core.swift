@@ -16,9 +16,16 @@ let storeURL = URL(fileURLWithPath: supportDir + "/accounts.json")
 let ccSwitchRoot = home + "/.cc-switch"
 let ccSwitchBundleId = "com.ccswitch.desktop"
 
-/// 版本号只在项目根目录的 VERSION 文件里维护，build.sh 编译时写进 Info.plist，这里读出来
-let appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
-let appBuild: String = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+/// 版本号只在项目根目录的 VERSION 文件里维护，build.sh 编译时写进 Info.plist，这里读出来。
+/// 通过命令行链接（ccbaton）运行时 Bundle.main 找不到 App 包，要顺着链接找到主程序旁边的 Info.plist
+private let appInfo: [String: Any] = {
+    if let info = Bundle.main.infoDictionary, info["CFBundleShortVersionString"] != nil { return info }
+    guard let program = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return [:] }
+    let plist = program.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist")
+    return (NSDictionary(contentsOf: plist) as? [String: Any]) ?? [:]
+}()
+let appVersion: String = appInfo["CFBundleShortVersionString"] as? String ?? "dev"
+let appBuild: String = appInfo["CFBundleVersion"] as? String ?? "0"
 
 func shQuote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 

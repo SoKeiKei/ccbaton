@@ -35,6 +35,8 @@ CCBaton/
     ├── TerminalTest.swift 打开终端的测试
     ├── Driver.swift     自动驾驶测试（沙盒里模拟一通乱点）
     ├── LoginItem.swift  开机启动（系统登录项）
+    ├── CLI.swift        命令行（ccbaton list / switch），复用切换引擎
+    ├── CLITest.swift    命令行的测试（另起进程运行本程序）
     ├── Update.swift     软件更新：检查、核对签名、替换自己、失败退回
     ├── Desktop.swift    Claude 桌面端账号：保存/恢复登录、退出重开、对话列表同步（实验功能，默认关）
     ├── DesktopTest.swift 桌面端切换的测试（假的数据目录和假的 Claude 进程）
@@ -68,6 +70,7 @@ cd CCBaton
 | 参数 | 作用 |
 |---|---|
 | `--version` | 打印版本号 |
+| `list` / `switch` / `help` | 给用户用的命令行，见[使用说明](guide.md#命令行)（通过名为 `ccbaton` 的链接运行时，所有参数都走命令行） |
 | `--dump` | 打印读到的账号状态（只读） |
 | `--check` | 对每个账号做"能不能切换"的预检（只读，不写任何东西） |
 | `--snapshot 目录` | 把面板、小组件、设置和终端窗口、编辑窗口、图标渲染成 PNG（只读，不需要屏幕录制权限） |
@@ -77,7 +80,7 @@ cd CCBaton
 | `--check-terminal-login 目录 账号` | 启动脚本内部用：核对独立终端登录的是不是这个账号 |
 | `--check-update` | 问一次 GitHub 最新版本是多少（只读，不下载） |
 | `--alerttest` | 告警逻辑测试（纯计算，不发通知） |
-| `--selftest` / `--widgettest` / `--renametest` / `--warmuptest` / `--terminaltest` / `--multitest` / `--migratetest` / `--updatetest` / `--robusttest` / `--desktoptest` / `--statusmenutest` | 沙盒测试，**必须**设 `CAB_TEST_ROOT`（`--warmuptest`、`--terminaltest` 用假的 claude，不花额度；`--widgettest`、`--multitest` 运行时屏幕上会短暂出现小窗口） |
+| `--selftest` / `--widgettest` / `--renametest` / `--warmuptest` / `--terminaltest` / `--multitest` / `--migratetest` / `--updatetest` / `--robusttest` / `--desktoptest` / `--statusmenutest` / `--clitest` | 沙盒测试，**必须**设 `CAB_TEST_ROOT`（`--warmuptest`、`--terminaltest` 用假的 claude，不花额度；`--widgettest`、`--multitest` 运行时屏幕上会短暂出现小窗口） |
 
 沙盒测试的用法（假账号、假钥匙串条目名带 `CABTEST`，完全不碰真实登录）：
 ```

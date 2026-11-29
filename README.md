@@ -6,7 +6,7 @@
 
 *English: a native macOS menu-bar app and desktop widget for people with several Claude Code subscriptions — see each account's 5-hour / 7-day quota, switch accounts in one click, open a terminal per account. Swift, no dependencies, MIT. Unofficial, not affiliated with Anthropic.*
 
-> 当前版本 **1.5.0**　·　[下载安装包](https://github.com/SoKeiKei/ccbaton/releases/latest)　·　macOS 14 或更高
+> 当前版本 **1.6.0**　·　[下载安装包](https://github.com/SoKeiKei/ccbaton/releases/latest)　·　macOS 14 或更高
 >
 > **使用前请读一下**：[合规与风险说明](docs/compliance.md)——哪些做法是官方写明的，哪些是灰色地带（额度预热、桌面端切换默认关闭）。
 
@@ -19,6 +19,7 @@
 - **看额度**：每个账号的 5 小时 / 7 天额度和重置时间，可以改成显示"剩余"；[Ultra](docs/guide.md#ultra-套餐没有-5-小时限制) 没有 5 小时限制，只显示周额度。
 - **一键切换**：换掉 Claude Code 登录的账号，新开的和正在运行的 `claude`，下一条消息起都用新账号。
 - **额度告警**：吃紧变橙、告急变红，快用完时建议换号并弹系统通知。
+- **命令行**：`ccbaton list` 看额度、`ccbaton switch 账号名` 换号；人不在电脑前时，可以让 agent 运行命令帮你换，不用解锁屏幕点界面。见[命令行](docs/guide.md#命令行)。
 - **打开终端**：给某个账号单独开终端，现选目录、可加启动参数，可选"完全独立"。
 - **桌面小组件**：三种尺寸，账号前面直接有切换按钮；账号再多也放得下，顺序可拖动。
 - **默认关闭的可选功能**：[额度预热](docs/guide.md#额度预热)、[Claude 桌面端账号切换](docs/guide.md#claude-桌面端)（实验功能）。
@@ -45,7 +46,7 @@ git clone https://github.com/SoKeiKei/ccbaton.git CCBaton && cd CCBaton
 ## 先读这几条
 
 1. **"切换"是把登录移进 Claude Code 默认读的位置**，原来的账号收回自己的位置。终端的令牌始终只在 macOS 钥匙串里，CCBaton 自己的文件里不存。官方没有专门讲过这种用法，详见[切换是怎么回事](docs/guide.md#切换是怎么回事请读一下)。
-2. **没有任何工具能保证不封号。** 同时用自己名下的多个账号，Claude Code 官方文档是支持的，但"切换"、预热、桌面端切换属于灰色地带。CCBaton **不做自动轮换**，每次切换都是你主动点的。请先读[合规与风险说明](docs/compliance.md)，多个账号请都是你自己的订阅。
+2. **没有任何工具能保证不封号。** 同时用自己名下的多个账号，Claude Code 官方文档是支持的，但"切换"、预热、桌面端切换属于灰色地带。CCBaton **不做自动轮换**，每次切换都由你发起（自己点，或让 agent 运行命令）。请先读[合规与风险说明](docs/compliance.md)，多个账号请都是你自己的订阅。
 3. **在另一个账号下接着聊别的账号开始的对话**，Claude 会提示 "can't use thinking from another organization"：对话没丢，只是要重新思考，会慢一点、多用一点额度。这是 Claude 自己的行为，切回原账号就恢复。
 4. **数据在哪里**：设置和账号列表在 `~/Library/Application Support/ClaudeAccountBar/`（目录名保留了旧名字），清单见[数据在哪里](docs/guide.md#数据在哪里)。CCBaton 自己只在检查更新时联网（访问 GitHub，只带软件名和版本号），不收集、不上传任何账号数据。
 5. 出问题先看[出问题怎么办](docs/guide.md#出问题怎么办)，仍解决不了请到 [Issues](https://github.com/SoKeiKei/ccbaton/issues) 反馈。

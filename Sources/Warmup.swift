@@ -100,6 +100,22 @@ func runPing(claude: String, configDir: String?) async -> Bool {
                            configDir: configDir, extraEnv: ["MAX_THINKING_TOKENS": "0"], cwd: dir, timeout: 60) == 0
 }
 
+/// 发预热消息期间放一个记号文件（内容是进程号），命令行看到它就先不切换（见 CLI.swift）
+var warmingMarkURL: URL { URL(fileURLWithPath: supportDir + "/warming") }
+
+func markWarming(_ on: Bool) {
+    if on { try? Data("\(getpid())".utf8).write(to: warmingMarkURL, options: .atomic) }
+    else { try? FileManager.default.removeItem(at: warmingMarkURL) }
+}
+
+/// 记号还作数：写它的程序还开着，而且没超过发一条消息最长要等的时间
+func warmupInProgress(now: Date = Date()) -> Bool {
+    guard let text = try? String(contentsOf: warmingMarkURL, encoding: .utf8), let pid = pid_t(text),
+          let written = (try? FileManager.default.attributesOfItem(atPath: warmingMarkURL.path))?[.modificationDate] as? Date
+    else { return false }
+    return processStartTime(pid) != nil && now.timeIntervalSince(written) < 90
+}
+
 func clockText(_ d: Date, now: Date = Date()) -> String {
     let f = DateFormatter()
     f.dateFormat = "HH:mm"
@@ -224,7 +240,9 @@ extension Model {
             }
             let fails = store.warmupRecords?[id]?.fails ?? 0
             warming = id                            // 这期间不让切换账号（见 switchTo）
+            markWarming(true)
             let ok = await runPing(claude: claude, configDir: states[id]?.live == true ? nil : a.configDir)
+            markWarming(false)
             record(id, WarmupRecord(at: Date(), status: ok ? .sent : .failed, fails: ok ? fails : fails + 1))
             warming = nil
         }
