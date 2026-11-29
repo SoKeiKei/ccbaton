@@ -704,7 +704,10 @@ func renderReadmeShots(to dir: String) {
 
     // 软件更新：面板右下角的红点，和设置里发现新版时的样子
     applyDemo(model)
-    model.store.updateRelease = AppRelease(version: "1.6.0", page: releasesPageURL, zip: releasesPageURL, signature: releasesPageURL)
+    // 演示的"新版本"总是比当前版本高一档，升版本号后截图里的红点不会消失
+    let parts = appVersion.split(separator: ".").map { Int($0) ?? 0 }
+    let next = parts.count == 3 ? "\(parts[0]).\(parts[1] + 1).0" : "99.0.0"
+    model.store.updateRelease = AppRelease(version: next, page: releasesPageURL, zip: releasesPageURL, signature: releasesPageURL)
     renderPNG(popover(dark: true), dark: true, path: dir + "/panel-update.png")
     renderPNG(UpdateSettings(model: model).padding(20).frame(width: 440).background(Color(nsColor: .windowBackgroundColor).opacity(0.9))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).shadow(color: .black.opacity(0.3), radius: 14, y: 6).padding(28).background(wall),
