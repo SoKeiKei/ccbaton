@@ -8,6 +8,7 @@
 - [Claude 桌面端](#claude-桌面端)
 - [打开终端](#打开终端)
 - [命令行](#命令行)
+- [用量统计](#用量统计)
 - [额度预热](#额度预热)
 - [桌面小组件](#桌面小组件)
 - [设置窗口](#设置窗口)
@@ -274,6 +275,24 @@ mkdir -p ~/.local/bin && ln -sf /Applications/CCBaton.app/Contents/MacOS/CCBaton
 
 ---
 
+## 用量统计
+
+看 Claude Code 用了多少、折合多少钱。打开方式：面板底部的「用量」，或右键菜单栏图标 →「用量统计…」。
+
+<p align="center"><img src="screenshots/usage.png" width="520" alt="用量统计窗口：时间范围、折算费用、请求数、Token、缓存命中率、按天的柱状图、按模型的明细"></p>
+
+<p align="center"><sub>截图里的数字是虚构的演示数据。</sub></p>
+
+- 顶部选时间范围：今天（按小时）、7 天、30 天、全部（按天；超过 4 个月按月）。柱状图可以在「折算费用 / Token / 请求数」之间切换，下面是按模型的明细。
+- **费用只是按 Anthropic 公开的 API 价格折算出来的估算**，订阅账号（Pro、Max、Ultra）实际不按这个收费，拿来比较"用得多不多"和"哪个模型最费"，不是账单。缓存写入按 5 分钟有效期计价，1 小时有效期的按输入价 2 倍；价格表内置在程序里，参考 cc-switch 核对过的数值，不含 fast mode 和超长提示词的高档价。
+- 价格表里没有的新模型显示「未计价」，Token 照常统计，费用不计入，需要升级 CCBaton 补价格。
+- **只统计 Claude Code**，数据全部来自本机 Claude Code 自己写的会话日志（`projects/` 目录下的 `.jsonl`，包括子 agent 的），不联网、不经过代理、不碰登录信息。几个账号共用同一份 `projects` 时只算一次。
+- 第一次打开要读完所有历史日志（几个 GB 约十几秒，窗口里有进度），之后只读有变化的文件；窗口开着时每分钟刷新一次，关掉窗口就不再读。
+- Claude Code 默认会清理一个月前的旧日志，**已经统计过的记录会保留在 CCBaton 自己的缓存里**，不会因此变少；换电脑或删掉缓存后，只能从还在的日志重新算。
+- 目前不分账号：切换账号后日志都写在同一份目录里，日志本身不记是哪个账号，硬分会不准。
+
+---
+
 ## 额度预热
 
 **默认关闭，开启前请读完。**
@@ -474,6 +493,7 @@ Claude Code 同一时间只认一个登录。CCBaton 的做法和 cc-switch 一�
 | 终端（Claude Code）的登录令牌 | macOS 钥匙串（`Claude Code-credentials…`），**不在文件里** |
 | 桌面端的登录（每个账号一份：三个登录键 + Cookies，Claude 自己加密过的密文，权限 0600；只有用了[桌面端切换](#claude-桌面端)才有） | `~/Library/Application Support/ClaudeAccountBar/desktop/` |
 | 桌面端改动前的备份（只留一份，成功就删） | `~/Library/Application Support/ClaudeAccountBar/desktop-backup/` |
+| 用量统计的缓存（每个日志文件算出的每条回复的 token 数，不含对话内容，权限 0600；删掉会重新从日志算） | `~/Library/Application Support/ClaudeAccountBar/usage-cache.json` |
 | "完全独立"终端的目录 | `~/Library/Application Support/ClaudeAccountBar/terminals/` |
 | 切换前的备份 | 钥匙串条目 `ClaudeAccountBar-backup` |
 | 上面那份备份属于哪个账号（只记账号编号，不含令牌） | `~/Library/Application Support/ClaudeAccountBar/backup-owner` |

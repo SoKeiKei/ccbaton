@@ -13,6 +13,7 @@ CCBaton 的"切换 Claude Code 登录"引擎（`Sources/Switcher.swift`）参考
 
 "打开终端"（`Sources/Terminal.swift`、`Sources/Isolation.swift`）同样参考了它：选目录和启动参数的窗口、
 沿用账号现有登录的规则、启动前要清掉的环境变量清单，以及把默认配置里的 MCP 服务器带进账号目录的做法。
+用量统计（`Sources/Usage.swift`）参考了它读会话日志、按回复去重的做法，用 Swift 重新实现；内置的模型价格表取自它的价格数据。
 cc-switch 以 MIT 许可发布，其许可声明如下：
 
 ```

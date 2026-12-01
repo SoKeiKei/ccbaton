@@ -27,6 +27,9 @@ CCBaton/
     ├── Editor.swift     编辑账号的窗口
     ├── Renewal.swift    续期提醒的日期计算
     ├── Alerts.swift     额度告警：等级、光晕、通知
+    ├── Usage.swift      用量统计的数据：读会话日志、去重、价格表、汇总、缓存
+    ├── UsageView.swift  用量统计窗口（含 README 截图用的演示数据）
+    ├── UsageTest.swift  用量统计的测试（假日志）
     ├── Warmup.swift     额度预热：什么时候激活哪个账号、发消息、核对
     ├── WarmupTest.swift 预热的测试（含模拟和假 claude）
     ├── Settings.swift   设置窗口
@@ -79,8 +82,9 @@ cd CCBaton
 | `--import` | 导入在 cc-switch 里登录的账号 |
 | `--check-terminal-login 目录 账号` | 启动脚本内部用：核对独立终端登录的是不是这个账号 |
 | `--check-update` | 问一次 GitHub 最新版本是多少（只读，不下载） |
+| `--usagedump` | 用真实日志算一遍今天、7 天、30 天、全部的用量并打印（只读，不写缓存），用来核对数字 |
 | `--alerttest` | 告警逻辑测试（纯计算，不发通知） |
-| `--selftest` / `--widgettest` / `--renametest` / `--warmuptest` / `--terminaltest` / `--multitest` / `--migratetest` / `--updatetest` / `--robusttest` / `--desktoptest` / `--statusmenutest` / `--clitest` | 沙盒测试，**必须**设 `CAB_TEST_ROOT`（`--warmuptest`、`--terminaltest` 用假的 claude，不花额度；`--widgettest`、`--multitest` 运行时屏幕上会短暂出现小窗口） |
+| `--selftest` / `--widgettest` / `--renametest` / `--warmuptest` / `--terminaltest` / `--multitest` / `--migratetest` / `--updatetest` / `--robusttest` / `--desktoptest` / `--statusmenutest` / `--clitest` / `--usagetest` | 沙盒测试，**必须**设 `CAB_TEST_ROOT`（`--warmuptest`、`--terminaltest` 用假的 claude，不花额度；`--widgettest`、`--multitest` 运行时屏幕上会短暂出现小窗口） |
 
 沙盒测试的用法（假账号、假钥匙串条目名带 `CABTEST`，完全不碰真实登录）：
 ```

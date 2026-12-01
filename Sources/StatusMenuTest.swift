@@ -22,7 +22,7 @@ func runStatusMenuTest() -> Int32 {
     m.store.widgetVisible = false; m.store.updateRelease = nil
     var menu = sm.makeMenu(m)
     check("顺序：版本、分隔、刷新、添加账号、小组件、设置、分隔、退出",
-          titles(menu) == ["CCBaton 1.5.0", "—", "刷新额度", "添加账号…", "显示桌面小组件", "设置…", "—", "退出 CCBaton"])
+          titles(menu) == ["CCBaton 1.5.0", "—", "刷新额度", "用量统计…", "添加账号…", "显示桌面小组件", "设置…", "—", "退出 CCBaton"])
     check("版本那行只是标题，点不了；其余都能点", menu.items[0].isEnabled == false && menu.items.filter { !$0.isSeparatorItem }.dropFirst().allSatisfy { $0.isEnabled })
     m.store.widgetVisible = true
     check("小组件开着时，这一项变成『隐藏』", titles(sm.makeMenu(m)).contains("隐藏桌面小组件"))

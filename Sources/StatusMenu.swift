@@ -16,6 +16,7 @@ final class StatusMenu {
         NSMenu.popUpContextMenu(menu, with: event, for: button)
     }
     var openSettings: (Model) -> Void = { SettingsController.shared.open($0) }
+    var openUsage: () -> Void = { UsageController.shared.open() }
     var quit: () -> Void = { NSApp.terminate(nil) }
     /// 问新账号叫什么名字；返回 nil 表示取消（可以是空字符串：不起名）
     var askAccountName: () -> String? = {
@@ -65,6 +66,7 @@ final class StatusMenu {
         }
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("刷新额度") { Task { @MainActor in model.reloadStates(); await model.refreshAll(force: true) } })
+        menu.addItem(ActionMenuItem("用量统计…") { [weak self] in self?.openUsage() })
         let desktop = model.desktopMenuEntries()
         if !desktop.isEmpty {                       // 桌面端总开关打开后才有
             let sub = NSMenu()

@@ -398,6 +398,8 @@ struct MenuView: View {
             Divider().opacity(0.5)
             HStack(spacing: 14) {
                 FooterButton(title: "添加账号", icon: "plus.circle") { showAdd = true }
+                FooterButton(title: "用量", icon: "chart.bar") { UsageController.shared.open() }
+                    .help("Claude Code 的用量和按 API 价格折算的费用")
                 FooterButton(title: "设置", icon: "gearshape") { SettingsController.shared.open(model) }
                     .help("开机启动、额度预热、提醒、小组件")
                 Spacer()
@@ -413,7 +415,7 @@ struct MenuView: View {
         .onAppear { if !Model.readOnly { model.notice = nil; model.reloadStates() }; replay() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             // 点菜单栏图标弹出面板时，面板窗口会成为 key 窗口：重播弹出动效（小组件和本程序的其他窗口不算）
-            let others = [WidgetController.shared.panel, AccountEditor.shared.window, SettingsController.shared.window, TerminalController.shared.window]
+            let others = [WidgetController.shared.panel, AccountEditor.shared.window, SettingsController.shared.window, TerminalController.shared.window, UsageController.shared.window]
             guard let w = n.object as? NSWindow, !others.contains(where: { $0 === w }), w.sheetParent == nil else { return }
             model.notice = nil; model.reloadStates(); replay()
         }
@@ -674,6 +676,11 @@ func renderReadmeShots(to dir: String) {
     renderPNG(settings(dark: true), dark: true, path: dir + "/settings.png")
     applyDemo(model)
 
+    // 用量统计窗口（演示数据，不是真实用量）
+    UsageStore.shared.setForTest(usageDemoRecords())
+    renderPNG(ShotWindowFrame(title: "CCBaton 用量统计") { UsageView(store: .shared, autoScan: false) }.padding(28).background(wall),
+        dark: true, path: dir + "/usage.png")
+
     renderPNG(ShotWindowFrame(title: "打开终端") { TerminalLaunchView(model: model, account: model.store.accounts[1], close: {}) }.padding(28).background(wall),
         dark: true, path: dir + "/terminal.png")
 
@@ -905,6 +912,9 @@ struct ClaudeAccountBarApp: App {
         if args.contains("--multitest") { exit(MainActor.assumeIsolated { runMultiTest() }) }
         if args.contains("--desktoptest") { exit(MainActor.assumeIsolated { runDesktopTest() }) }
         if args.contains("--statusmenutest") { exit(MainActor.assumeIsolated { runStatusMenuTest() }) }
+        if args.contains("--usagetest") { exit(MainActor.assumeIsolated { runUsageTest() }) }
+        // 只读：用真实日志算一遍最近 30 天的用量，打印出来（不写缓存），用来核对数字
+        if args.contains("--usagedump") { exit(MainActor.assumeIsolated { runUsageDump() }) }
         if args.contains("--clitest") { exit(runCLITest()) }
         if args.contains("--migratetest") { exit(MainActor.assumeIsolated { runMigrationTest() }) }
         if args.contains("--updatetest") { exit(MainActor.assumeIsolated { runUpdateTest() }) }
