@@ -22,6 +22,7 @@ CCBaton/
     ├── Accounts.swift   账号多时的规则：紧凑布局、拖动排序、推荐、小组件放不下时显示谁
     ├── AccountsTest.swift 多账号界面和移除账号的测试
     ├── Removal.swift    移除账号：删哪些、警告框写什么
+    ├── Relogin.swift    登录过期的检查、同一个邮箱添加两次时的合并
     ├── Migration.swift  把存放在 cc-switch 目录里的账号文件搬进本程序目录
     ├── MigrationTest.swift 迁移的测试
     ├── Editor.swift     编辑账号的窗口

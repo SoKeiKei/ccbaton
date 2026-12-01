@@ -298,6 +298,13 @@ struct AccountCard: View {
                 Label("登录已失效或还没登录，点右上角「重新登录」，授权完成后点刷新", systemImage: "exclamationmark.circle")
                     .font(.caption).foregroundStyle(.orange)
             }
+            if let note = model.loginNote(account) {
+                HStack(spacing: 6) {
+                    Label(note, systemImage: "clock.badge.exclamationmark").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                    Button("重新登录") { model.relogin(account) }.buttonStyle(.bordered).controlSize(.mini)
+                }
+            }
             if let r = model.renewal(account) {
                 Label("\(r.text) · \(monthDayText(r.date))", systemImage: "calendar.badge.exclamationmark")
                     .font(.caption.weight(.semibold)).foregroundStyle(.orange)
@@ -412,19 +419,20 @@ struct MenuView: View {
         .scaleEffect(shown ? 1 : 0.95, anchor: .top)
         .opacity(shown ? 1 : 0)
         .animation(.spring(response: 0.34, dampingFraction: 0.8), value: shown)
-        .onAppear { if !Model.readOnly { model.notice = nil; model.reloadStates() }; replay() }
+        .onAppear { if !Model.readOnly { model.notice = nil; model.reloadStates(); Task { await model.checkLogins(force: false) } }; replay() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { n in
             // 点菜单栏图标弹出面板时，面板窗口会成为 key 窗口：重播弹出动效（小组件和本程序的其他窗口不算）
             let others = [WidgetController.shared.panel, AccountEditor.shared.window, SettingsController.shared.window, TerminalController.shared.window, UsageController.shared.window]
             guard let w = n.object as? NSWindow, !others.contains(where: { $0 === w }), w.sheetParent == nil else { return }
             model.notice = nil; model.reloadStates(); replay()
+            if !Model.readOnly { Task { await model.checkLogins(force: false) } }
         }
         .alert("添加 Claude 账号", isPresented: $showAdd) {
             TextField("名字（可不填，如：工作）", text: $newLabel)
             Button("在终端里登录") { model.addAccount(label: newLabel); newLabel = "" }
             Button("取消", role: .cancel) { newLabel = "" }
         } message: {
-            Text("会打开终端，用 Claude 官方的登录流程，在浏览器里授权。")
+            Text("会打开终端，用 Claude 官方的登录流程，在浏览器里授权。\n\n已有账号登录过期了？不用重新添加，右键它的卡片选「重新登录」。用同一个邮箱再添加，也会自动合并到原来的账号。")
         }
     }
 }
@@ -806,6 +814,7 @@ func renderReadmeShots(to dir: String) {
 func renderSnapshots(to dir: String) {
     _ = NSApplication.shared
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    renderWidgetCounts(to: dir)
 
     func png<V: View>(_ view: V, dark: Bool, scale: CGFloat = 2, file: String) {
         renderPNG(view, dark: dark, scale: scale, path: "\(dir)/\(file)")
@@ -1176,5 +1185,34 @@ struct ClaudeAccountBarApp: App {
             BarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+
+/// 不同账号数量下中号、大号小组件的对照图（检查排版用）：每个数量一行，左中号右大号
+@MainActor
+func renderWidgetCounts(to dir: String) {
+    struct Sheet: View {
+        let models: [(Int, Model)]
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(models, id: \.0) { n, m in
+                    HStack(alignment: .top, spacing: 10) {
+                        Text("\(n)").font(.system(size: 20, weight: .bold)).frame(width: 30)
+                        ForEach([WidgetSize.medium, .large], id: \.self) { s in
+                            WidgetView(model: m, forceSize: s).frame(width: s.width, height: s.height)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .background(LinearGradient(colors: [Color(red: 0.08, green: 0.14, blue: 0.2), Color(red: 0.05, green: 0.2, blue: 0.22)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+    }
+    for (name, range) in [("widget-counts-a.png", 1...3), ("widget-counts-b.png", 4...6), ("widget-counts-c.png", 7...9)] {
+        let models = range.map { n -> (Int, Model) in let m = Model(); applyManyDemo(m, count: n); m.states["d2"]?.loggedIn = true
+            m.states["d2"]?.loginExpires = Date().addingTimeInterval(30 * 3600); m.states["d3"]?.loginExpires = Date().addingTimeInterval(2.5 * 86400)
+            return (n, m) }
+        renderPNG(Sheet(models: models), dark: true, path: dir + "/" + name)
     }
 }

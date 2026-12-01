@@ -41,7 +41,9 @@ struct Account: Codable, Identifiable, Equatable {
 
 struct AccountState {
     var live = false          // 登录现在就在默认位置（Claude Code 默认用的就是它）
-    var loggedIn = false      // 能用：在用中，或自己的钥匙串槽位里有登录
+    var loggedIn = false      // 能用：在用中，或自己的钥匙串槽位里有登录；登录已过期的不算
+    var loginExpires: Date?   // 登录（刷新令牌）的到期时间；从登录那天起固定，用了不延长
+    var expired = false       // 钥匙串里的登录已经没了或过期（在用中的账号也会这样）
     var email = ""
     var plan = ""
     var orgName = ""
@@ -82,6 +84,7 @@ struct Store: Codable {
     var autoUpdateCheck: Bool?                   // 自动检查更新，默认开
     var updateCheckedAt: Date?                   // 上次查到版本信息的时间
     var updateRelease: AppRelease?               // 查到的新版本（有它就在版本号前显示红点）
+    var expiryRemind: Bool?                      // 登录快到期时提醒，默认开
     var showRemaining: Bool?                     // 界面显示剩余额度而不是已用额度，默认关
     var desktopEnabled: Bool?                    // 管理 Claude 桌面端账号（实验功能），默认关
     var desktopSyncSessions: Bool?               // 换桌面端账号时同步各账号的 Code 对话列表，默认关（复制后撤不回来）
@@ -92,7 +95,7 @@ struct Store: Codable {
     private struct Legacy: Codable { var id: String; var label: String; var configDir: String?; var renewalDay: Int?; var note: String? }
     private enum K: String, CodingKey {
         case accounts, workDir, widgetVisible, widgetOrigin, widgetSize, alertsEnabled, alerted, warmupEnabled, warmupStagger, warmupRecords
-        case recentDirs, terminalPrefs, terminalKept, colorSlots, autoUpdateCheck, updateCheckedAt, updateRelease, showRemaining, desktopEnabled, desktopSyncSessions
+        case recentDirs, terminalPrefs, terminalKept, colorSlots, autoUpdateCheck, updateCheckedAt, updateRelease, showRemaining, desktopEnabled, desktopSyncSessions, expiryRemind
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
@@ -120,6 +123,7 @@ struct Store: Codable {
         updateCheckedAt = try? c.decode(Date.self, forKey: .updateCheckedAt)
         updateRelease = try? c.decode(AppRelease.self, forKey: .updateRelease)
         showRemaining = try? c.decode(Bool.self, forKey: .showRemaining)
+        expiryRemind = try? c.decode(Bool.self, forKey: .expiryRemind)
         desktopEnabled = try? c.decode(Bool.self, forKey: .desktopEnabled)
         desktopSyncSessions = try? c.decode(Bool.self, forKey: .desktopSyncSessions)
     }
@@ -143,6 +147,7 @@ struct Store: Codable {
         try c.encodeIfPresent(updateCheckedAt, forKey: .updateCheckedAt)
         try c.encodeIfPresent(updateRelease, forKey: .updateRelease)
         try c.encodeIfPresent(showRemaining, forKey: .showRemaining)
+        try c.encodeIfPresent(expiryRemind, forKey: .expiryRemind)
         try c.encodeIfPresent(desktopEnabled, forKey: .desktopEnabled)
         try c.encodeIfPresent(desktopSyncSessions, forKey: .desktopSyncSessions)
     }
@@ -471,6 +476,9 @@ final class Model: ObservableObject {
     }
 
     var lastRun: [String: Date] = [:]
+    var loginExpiries: [String: Date] = [:]   // 每个账号登录的到期时间（checkLogins 读出来的）
+    var expiredIds: Set<String> = []          // 钥匙串里登录已过期的账号（checkLogins 查出来的）
+    var lastLoginCheck: Date?
     private var timer: Timer?
     private let keychain = KeychainStore()
 
@@ -594,7 +602,9 @@ final class Model: ObservableObject {
             let isLive = idKey != nil && idKey == liveKey
             var st = readState(path: isLive ? Slot.defaultSlot.globalConfig : a.configDir + "/.claude.json")
             st.live = isLive
-            st.loggedIn = isLive || (idKey != nil && keychain.exists(.account(a.configDir)))
+            st.expired = expiredIds.contains(a.id)
+            st.loginExpires = loginExpiries[a.id]
+            st.loggedIn = (isLive || (idKey != nil && keychain.exists(.account(a.configDir)))) && !st.expired
             states[a.id] = st
         }
         reloadDesktop()
@@ -634,6 +644,9 @@ final class Model: ObservableObject {
 
     func setAlerts(_ on: Bool) { store.alertsEnabled = on; save() }
 
+    var expiryRemindOn: Bool { store.expiryRemind ?? true }
+    func setExpiryRemind(_ on: Bool) { store.expiryRemind = on; save() }
+
     func sendTestAlert() {
         Alerter.post(title: "CCBaton 测试提醒", body: "能看到这条，说明额度告急时的提醒是通的。")
     }
@@ -670,6 +683,7 @@ final class Model: ObservableObject {
     func refreshAll(force: Bool) async {
         guard !refreshing else { return }
         guard let claude = await locateClaude(searchNow: force) else { notice = "找不到 claude 命令"; return }
+        await checkLogins(force: force)             // 先看登录有没有过期、有没有重复添加的号
         guard !refreshing else { return }           // 找的那几秒里别的任务可能已经开始读了
         refreshing = true
         for a in store.accounts {
@@ -734,15 +748,20 @@ final class Model: ObservableObject {
         notice = "已在终端里开始登录，完成后点「刷新额度」"
     }
 
+    /// 重新登录。正在使用的账号登录在默认位置（Claude Code 平时读的那份），要登录到那里；其他账号登录到它自己的目录
     func relogin(_ a: Account) {
-        runLogin(dir: a.configDir, name: "login-\(a.id)")
-        notice = "已在终端里开始登录，完成后点「刷新额度」"
+        let live = states[a.id]?.live == true
+        let email = states[a.id]?.email ?? ""
+        runLogin(dir: live ? nil : a.configDir, name: "login-\(a.id)", email: email)
+        notice = "已在终端里开始登录" + (email.isEmpty ? "" : "（请用 \(email)）") + "，完成后点「刷新额度」"
     }
 
-    private func runLogin(dir: String, name: String) {
+    /// dir 为 nil：登录到默认位置（正在使用的账号）
+    private func runLogin(dir: String?, name: String, email: String = "") {
+        let hint = email.isEmpty ? "" : "\necho \(shQuote("请用这个邮箱登录：" + email))"
         let script = """
-        export CLAUDE_CONFIG_DIR=\(shQuote(dir))
-        echo "=== 登录账号：按提示在浏览器里完成授权 ==="
+        \(dir.map { "export CLAUDE_CONFIG_DIR=" + shQuote($0) } ?? "unset CLAUDE_CONFIG_DIR")
+        echo "=== 登录账号：按提示在浏览器里完成授权 ==="\(hint)
         claude auth login
         echo
         echo "完成后回到菜单栏，点「刷新额度」。可以关掉这个窗口。"

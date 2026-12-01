@@ -156,7 +156,9 @@ func runWarmupTest() -> Int32 {
     for id in ["b", "c"] {
         try? kc.write(.account(dirs[id]!), ["claudeAiOauth": ["accessToken": "x", "refreshToken": "r", "refreshTokenExpiresAt": 9_999_999_999_999], "organizationUuid": "o\(id)"])
     }
-    defer { for id in ["b", "c"] { try? kc.delete(.account(dirs[id]!)) } }
+    // 在用的 A：登录在默认位置（没有的话会被当成登录失效）
+    try? kc.write(.defaultSlot, ["claudeAiOauth": ["accessToken": "x", "refreshToken": "r-a", "refreshTokenExpiresAt": 9_999_999_999_999], "organizationUuid": "oa"])
+    defer { for id in ["b", "c"] { try? kc.delete(.account(dirs[id]!)) }; try? kc.delete(.defaultSlot) }
 
     func writeJSON(_ name: String, _ obj: [String: Any]) {
         try? JSONSerialization.data(withJSONObject: obj).write(to: URL(fileURLWithPath: home + "/" + name))
@@ -266,7 +268,7 @@ func runWarmupTest() -> Int32 {
     let switches = views(w?.contentView, NSSwitch.self).sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
     let quota = views(w?.contentView, NSSegmentedControl.self).first { $0.segmentCount == 2 && $0.label(forSegment: 0) == "已用" && $0.label(forSegment: 1) == "剩余" }
     func pickQuota(_ i: Int) { guard let q = quota else { return }; q.selectedSegment = i; _ = q.sendAction(q.action, to: q.target) }
-    check("设置窗口打开，有 6 个开关（实际 \(switches.count) 个）和\"额度显示\"的已用 / 剩余选择", w?.isVisible == true && switches.count == 6 && quota != nil)
+    check("设置窗口打开，有 7 个开关（实际 \(switches.count) 个）和\"额度显示\"的已用 / 剩余选择", w?.isVisible == true && switches.count == 7 && quota != nil)
     if switches.count == 6, let quota {
         check("额度显示默认选着\"已用\"", !m.showRemaining && quota.selectedSegment == 0)
         pickQuota(1); pump(0.8)

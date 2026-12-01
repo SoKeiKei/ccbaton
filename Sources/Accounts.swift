@@ -125,6 +125,7 @@ struct AccountMenu: View {
     var body: some View {
         let i = model.store.accounts.firstIndex { $0.id == account.id } ?? 0
         Button("编辑账号…") { AccountEditor.shared.open(model, account: account) }
+        Button("重新登录（登录过期时用）") { model.relogin(account) }
         Divider()
         Button("上移") { model.moveAccount(account.id, to: i - 1) }.disabled(i == 0)
         Button("下移") { model.moveAccount(account.id, to: i + 1) }.disabled(i >= model.store.accounts.count - 1)
@@ -195,6 +196,7 @@ struct AccountRow: View {
     private var detail: String {
         if let r = model.renewal(account) { return r.text }
         if !st.loggedIn { return "需要重新登录" }
+        if let n = model.loginNote(account, short: true) { return n }
         if let w = st.sevenDay, w >= 80, w >= (st.fiveHour ?? 0) { return "周 " + resetText(st.sevenReset) }
         if st.noFiveHour { return st.sevenDay == nil ? "暂无数据" : "周 " + resetText(st.sevenReset) }
         if st.fiveHour == nil { return "暂无数据" }
@@ -204,6 +206,7 @@ struct AccountRow: View {
     private var tip: String {
         var lines = [model.displayName(account) + (st.plan.isEmpty ? "" : "（\(st.plan)）")]
         if let r = model.renewal(account) { lines.append("续期：\(monthDayText(r.date))") }
+        if let t = st.loginExpires { lines.append("登录到期：\(monthDayText(t))") }
         if st.loggedIn {
             lines.append(st.noFiveHour ? "5 小时：无限制" : "5 小时：" + (st.fiveIdle ? "未开始计时" : resetText(st.fiveReset)))
             lines.append("7 天：" + resetText(st.sevenReset))
@@ -219,8 +222,8 @@ struct AccountRow: View {
                     Text(model.shortDisplayName(account)).font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     if recommended { Tag(text: "推荐", tint: .accentColor).fixedSize() }
                 }
-                Text(detail).font(.system(size: 9, weight: model.renewal(account) == nil ? .regular : .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(st.loggedIn && model.renewal(account) == nil ? Color.secondary : Color.orange)
+                Text(detail).font(.system(size: 9, weight: model.renewal(account) == nil && model.loginNote(account) == nil ? .regular : .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(st.loggedIn && model.renewal(account) == nil && model.loginNote(account) == nil ? Color.secondary : Color.orange)
             }
             .frame(width: 76, alignment: .leading)
             .help(tip)

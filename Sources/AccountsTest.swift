@@ -176,6 +176,9 @@ func runMultiTest() -> Int32 {
     print("— 移除账号")
     removalTests(m, check)
 
+    print("— 登录过期和重复添加")
+    reloginTests(m, check)
+
     print("— 存盘")
     Model.readOnly = false          // 定时器没有启动（上面是只读模式建的），这里只为了让保存生效
     m.store.accounts = (1...4).map { Account(id: "s\($0)", label: "号\($0)", configDir: home + "/s/\($0)") }
@@ -405,4 +408,85 @@ private func renewalTests(_ m: Model, _ check: (String, Bool) -> Void) {
     spin(0.5)
     check("名称框里按回车保存并关窗，备注一起存下", AccountEditor.shared.window == nil && m.store.accounts[1].note == "第一行\n第二行")
     AccountEditor.shared.window?.close()
+}
+
+
+/// 登录过期的判断、同一个邮箱添加两次时的合并。全部在沙盒里（钥匙串条目名带 CABTEST）
+@MainActor
+private func reloginTests(_ m: Model, _ check: (String, Bool) -> Void) {
+    let kc = KeychainStore(), fm = FileManager.default
+    Model.readOnly = false
+    var slots: [Slot] = [.defaultSlot]
+    func profile(_ dir: String, _ u: String) {
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try? writeProfile(dir + "/.claude.json", account: ["accountUuid": u, "organizationUuid": "o-" + u, "emailAddress": u + "@t.com", "organizationType": "claude_pro"])
+    }
+    /// stamp 是 access token 的到期时间（越大越新）；expired 为 true 时刷新令牌已过期
+    func secret(_ ref: String, stamp: Int64 = 9_000_000_000_000, expired: Bool = false, extra: Secret = [:]) -> Secret {
+        var s: Secret = ["claudeAiOauth": ["accessToken": "x", "refreshToken": ref, "expiresAt": stamp,
+                                           "refreshTokenExpiresAt": expired ? 1_000 : 9_999_999_999_999], "organizationUuid": "o-" + ref]
+        for (k, v) in extra { s[k] = v }
+        return s
+    }
+    func put(_ slot: Slot, _ s: Secret) { slots.append(slot); try? kc.write(slot, s) }
+    func refresh(_ slot: Slot) -> String? { (((try? kc.read(slot)) ?? nil)?["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String }
+    func ids() -> [String] { m.store.accounts.map { $0.id } }
+    defer { for s in slots { try? kc.delete(s) }; Model.readOnly = true }
+
+    // 场景 1：ZJ 是在用的号，默认位置里的登录过期了；又用同一个邮箱"添加账号"登录了一次
+    let zj = Account(id: "za", label: "ZJ", configDir: supportDir + "/accounts/za/config", renewalDay: 12, note: "主力")
+    let dupe = Account(id: "zb", label: "", configDir: supportDir + "/accounts/zb/config")
+    for a in [zj, dupe] { try? prepareAccountDir(a.configDir); profile(a.configDir, "uZ") }
+    profile(home, "uZ")
+    put(.defaultSlot, secret("old", expired: true, extra: ["mcpOAuth": ["srv": "keep-me"]]))
+    put(.account(dupe.configDir), secret("fresh", stamp: 9_500_000_000_000))
+    m.store.accounts = [zj, dupe]; m.expiredIds = []; m.reloadStates()
+    check("过期的登录能认出来（在用的号也一样）", loginUsable(dir: zj.configDir, live: true) == false && loginUsable(dir: dupe.configDir, live: false) == true)
+    check("登录过期的在用账号标成「登录失效」，卡片上会出现重新登录", { m.expiredIds = ["za"]; m.reloadStates(); defer { m.expiredIds = []; m.reloadStates() }
+        return m.states["za"]?.expired == true && m.states["za"]?.loggedIn == false && m.states["za"]?.live == true }())
+    func script(_ id: String) -> String { (try? String(contentsOfFile: supportDir + "/launch/login-\(id).command", encoding: .utf8)) ?? "" }
+    m.relogin(zj)
+    check("重新登录在用的账号：登录到默认位置，并提示用哪个邮箱", script("za").contains("unset CLAUDE_CONFIG_DIR") && !script("za").contains("export CLAUDE_CONFIG_DIR") && script("za").contains("uZ@t.com"))
+    let notes = m.mergeDuplicates()
+    check("同一个邮箱添加两次：合并成一个，留下原来那条", ids() == ["za"] && notes.count == 1 && notes[0].contains("ZJ"))
+    check("原来那条的名字、续期日、备注都在", m.store.accounts.first?.label == "ZJ" && m.store.accounts.first?.renewalDay == 12 && m.store.accounts.first?.note == "主力")
+    check("默认位置换成了新登录，机器相关的 mcpOAuth 还在", refresh(.defaultSlot) == "fresh"
+          && (((try? kc.read(.defaultSlot)) ?? nil)?["mcpOAuth"] as? [String: Any])?["srv"] as? String == "keep-me")
+    check("多出来那条的登录和文件夹都清掉了", !kc.exists(.account(dupe.configDir)) && !fm.fileExists(atPath: dupe.configDir))
+    check("合并后登录有效、还是在用中", loginUsable(dir: zj.configDir, live: true) == true && m.states["za"]?.live == true)
+    // 登录到期提醒
+    let t0 = Date()
+    check("到期提醒：3 天内才提醒，已过期的不算", loginExpiryText(t0.addingTimeInterval(4 * 86400), now: t0) == nil && loginExpiryText(t0.addingTimeInterval(-60), now: t0) == nil
+          && loginExpiryText(t0.addingTimeInterval(2.5 * 86400), now: t0) == "登录约 3 天后到期" && loginExpiryText(t0.addingTimeInterval(30 * 3600), now: t0) == "登录约 2 天后到期"
+          && loginExpiryText(t0.addingTimeInterval(5 * 3600), now: t0) == "登录不到 1 天就到期" && loginExpiryText(t0.addingTimeInterval(30 * 3600), now: t0, short: true) == "登录剩 2 天" && loginExpiryText(nil) == nil)
+    m.states["za"]?.loginExpires = Date().addingTimeInterval(30 * 3600); m.states["za"]?.loggedIn = true
+    check("到期提醒默认开：卡片上有提示", m.expiryRemindOn && m.loginNote(zj) == "登录约 2 天后到期")
+    m.setExpiryRemind(false)
+    check("关掉开关就没有提示，开关会存盘", m.loginNote(zj) == nil && (try? Data(contentsOf: storeURL)).flatMap { try? JSONDecoder().decode(Store.self, from: $0) }?.expiryRemind == false)
+    m.setExpiryRemind(true)
+    m.states["za"]?.loginExpires = nil
+    check("没有重复时什么也不做", m.mergeDuplicates().isEmpty && ids() == ["za"])
+
+    // 场景 2：没在用的号：自己槽位里的登录过期，又添加了一次
+    try? kc.delete(.defaultSlot); profile(home, "uOther"); put(.defaultSlot, secret("other"))
+    let k = Account(id: "zc", label: "K", configDir: supportDir + "/accounts/zc/config")
+    let d = Account(id: "zd", label: "", configDir: supportDir + "/accounts/zd/config")
+    for a in [k, d] { try? prepareAccountDir(a.configDir); profile(a.configDir, "uK") }
+    put(.account(k.configDir), secret("k-old", expired: true)); put(.account(d.configDir), secret("k-new", stamp: 9_700_000_000_000))
+    m.store.accounts = [k, d]; m.reloadStates()
+    m.relogin(k)
+    check("重新登录没在用的账号：登录到它自己的目录", script("zc").contains("export CLAUDE_CONFIG_DIR='\(k.configDir)'"))
+    check("没在用的号合并：新登录写进原来那条的槽位", m.mergeDuplicates().count == 1 && ids() == ["zc"] && refresh(.account(k.configDir)) == "k-new")
+    check("在用的别人那份登录没被碰", refresh(.defaultSlot) == "other")
+
+    // 场景 3：新加的那条还在终端里登录（资料刚写、登录还没写完）：先别动
+    let w1 = Account(id: "ze", label: "W", configDir: supportDir + "/accounts/ze/config")
+    let w2 = Account(id: "zf", label: "", configDir: supportDir + "/accounts/zf/config")
+    for a in [w1, w2] { try? prepareAccountDir(a.configDir); profile(a.configDir, "uW") }
+    put(.account(w1.configDir), secret("w1"))
+    m.store.accounts = [w1, w2]; m.reloadStates()
+    check("另一条还在登录中：先不合并", m.mergeDuplicates().isEmpty && ids() == ["ze", "zf"])
+    // 两份登录都有效：留最近一次登录的
+    put(.account(w2.configDir), secret("w2", stamp: 9_800_000_000_000))
+    check("两份都有效：用较新的那份", m.mergeDuplicates().count == 1 && ids() == ["ze"] && refresh(.account(w1.configDir)) == "w2")
 }

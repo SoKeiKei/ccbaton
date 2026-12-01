@@ -24,10 +24,11 @@ struct SwitchBadge: View {
     let live: Bool
     let usable: Bool
     var size: CGFloat = 26
+    var relogin: (() -> Void)? = nil          // 登录失效时点一下重新登录
     let action: () -> Void
     @State private var hover = false
     var body: some View {
-        Button(action: { if !live && usable { action() } }) {
+        Button(action: { if !live && usable { action() } else if !usable { relogin?() } }) {
             ZStack {
                 Circle().fill(live ? Color.green : (!usable ? Color.orange.opacity(0.25) : (hover ? Color.accentColor : Color.primary.opacity(0.14))))
                 Image(systemName: live ? "checkmark" : (usable ? "arrow.left.arrow.right" : "exclamationmark"))
@@ -38,7 +39,7 @@ struct SwitchBadge: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(live ? "正在使用" : (usable ? "切换到这个账号" : "登录已失效，需要重新登录"))
+        .help(live ? "正在使用" : (usable ? "切换到这个账号" : (relogin == nil ? "登录已失效，需要重新登录" : "登录已失效，点一下在终端里重新登录")))
     }
 }
 
@@ -218,7 +219,7 @@ struct WidgetView: View {
                 Spacer(minLength: 0)
                 ForEach(others.shown) { o in
                     let os = model.states[o.id] ?? AccountState()
-                    Button { if os.loggedIn { onSwitch(o) } } label: {
+                    Button { if os.loggedIn { onSwitch(o) } else { model.relogin(o) } } label: {
                         Text(String(model.shortDisplayName(o).prefix(1)).uppercased())
                             .font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 22, height: 22)
@@ -226,7 +227,7 @@ struct WidgetView: View {
                             .overlay(alignment: .topTrailing) { if model.renewal(o) != nil { renewalDot } }
                             .overlay(alignment: .bottomTrailing) { DesktopMark(model: model, account: o, dot: true) }
                     }
-                    .buttonStyle(.plain).help("切换到 \(model.shortDisplayName(o))" + (model.renewal(o).map { "（\($0.text)）" } ?? ""))
+                    .buttonStyle(.plain).help((os.loggedIn ? "切换到 " : "登录已失效，点一下重新登录 ") + "\(model.shortDisplayName(o))" + (model.renewal(o).map { "（\($0.text)）" } ?? ""))
                 }
                 if !others.hidden.isEmpty {
                     Button { showMore(others.hidden) } label: {
@@ -244,8 +245,8 @@ struct WidgetView: View {
 
     /// 名字下面那行：套餐或"使用中"；快续期时改说续期（在用的账号前面还有绿色对勾，认得出）。高度不变
     func subtitle(_ a: Account, _ st: AccountState, size: CGFloat) -> some View {
-        let due = model.renewal(a)
-        return Text(due?.text ?? (st.live ? "使用中" : (st.plan.isEmpty ? " " : st.plan)))
+        let due = model.renewal(a)?.text ?? model.loginNote(a, short: true)
+        return Text(due ?? (st.live ? "使用中" : (st.plan.isEmpty ? " " : st.plan)))
             .font(.system(size: size, weight: due != nil || st.live ? .semibold : .regular))
             .foregroundStyle(due != nil ? Color.orange : (st.live ? Color.green : Color.secondary))
             .lineLimit(1)
@@ -278,13 +279,13 @@ struct WidgetView: View {
     }
 
     /// 一行：切换按钮 + 名字 + 两条进度
-    func accountLine(_ a: Account, badge: CGFloat) -> some View {
+    func accountLine(_ a: Account, badge: CGFloat, name: CGFloat = 13) -> some View {
         let st = model.states[a.id] ?? AccountState()
         return HStack(spacing: 9) {
-            SwitchBadge(live: st.live, usable: usable(st), size: badge) { onSwitch(a) }
+            SwitchBadge(live: st.live, usable: usable(st), size: badge, relogin: { model.relogin(a) }) { onSwitch(a) }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 3) {
-                    Text(model.shortDisplayName(a)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(model.shortDisplayName(a)).font(.system(size: name, weight: .semibold)).lineLimit(1)
                     DesktopMark(model: model, account: a)
                 }
                 subtitle(a, st, size: 9)
@@ -294,7 +295,7 @@ struct WidgetView: View {
                 if !st.noFiveHour { StackMeter(title: "5 小时", value: st.fiveHour, remaining: model.showRemaining) }
                 StackMeter(title: "7 天", value: st.sevenDay, remaining: model.showRemaining)
             } else {
-                Text("登录已失效，需要重新登录").font(.system(size: 10)).foregroundStyle(.orange)
+                Text("登录已失效，点左边图标重新登录").font(.system(size: 10)).foregroundStyle(.orange).lineLimit(2)
                 Spacer(minLength: 0)
             }
         }
@@ -316,18 +317,16 @@ struct WidgetView: View {
             let cells = pick.shown.count + (pick.hidden.isEmpty ? 0 : 1)
             VStack(alignment: .leading, spacing: 0) {
                 header()
-                Spacer(minLength: 5)
-                VStack(spacing: 5) {
-                    ForEach(Array(stride(from: 0, to: cells, by: 2)), id: \.self) { row in
-                        HStack(spacing: 12) {
-                            ForEach(row..<(row + 2), id: \.self) { i in
-                                Group {
-                                    if i < pick.shown.count { tile(pick.shown[i]) }
-                                    else if i == pick.shown.count && !pick.hidden.isEmpty { moreButton(pick.hidden, "还有 \(pick.hidden.count) 个") }
-                                    else { Color.clear }
-                                }
-                                .frame(maxWidth: .infinity).frame(height: 33)
+                ForEach(Array(stride(from: 0, to: cells, by: 2)), id: \.self) { row in
+                    Spacer(minLength: 5)
+                    HStack(spacing: 12) {
+                        ForEach(row..<(row + 2), id: \.self) { i in
+                            Group {
+                                if i < pick.shown.count { tile(pick.shown[i]) }
+                                else if i == pick.shown.count && !pick.hidden.isEmpty { moreButton(pick.hidden, "还有 \(pick.hidden.count) 个") }
+                                else { Color.clear }
                             }
+                            .frame(maxWidth: .infinity).frame(height: 33)
                         }
                     }
                 }
@@ -340,7 +339,7 @@ struct WidgetView: View {
     func tile(_ a: Account) -> some View {
         let st = model.states[a.id] ?? AccountState()
         return HStack(spacing: 7) {
-            SwitchBadge(live: st.live, usable: usable(st), size: 24) { onSwitch(a) }
+            SwitchBadge(live: st.live, usable: usable(st), size: 24, relogin: { model.relogin(a) }) { onSwitch(a) }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(model.shortDisplayName(a)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
@@ -355,39 +354,38 @@ struct WidgetView: View {
                         MiniMeter(title: "7天", value: st.sevenDay, remaining: model.showRemaining)
                     }
                 } else {
-                    Text("需要重新登录").font(.system(size: 9)).foregroundStyle(.orange)
+                    Text("点图标重新登录").font(.system(size: 9)).foregroundStyle(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
     }
 
-    // 大号：3 个以内每个账号一块（带重置倒计时）；更多时每个一行，最多 8 行
+    // 大号：3 个以内每个账号一块（带重置倒计时）；更多时每个一行，最多 8 行。
+    // 上下的空白平均分给各块（账号少时不会挤在中间、上下空一大片）
     @ViewBuilder var large: some View {
         if model.store.accounts.count <= 3 {
             VStack(alignment: .leading, spacing: 0) {
                 header(12)
-                Spacer(minLength: 10)
-                VStack(spacing: 14) {
-                    ForEach(model.store.accounts) { a in
-                        let st = model.states[a.id] ?? AccountState()
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 9) {
-                                SwitchBadge(live: st.live, usable: usable(st), size: 28) { onSwitch(a) }
-                                VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 4) {
-                                        Text(model.shortDisplayName(a)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                                        DesktopMark(model: model, account: a)
-                                    }
-                                    subtitle(a, st, size: 10)
+                ForEach(model.store.accounts) { a in
+                    let st = model.states[a.id] ?? AccountState()
+                    Spacer(minLength: 12)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 9) {
+                            SwitchBadge(live: st.live, usable: usable(st), size: 28, relogin: { model.relogin(a) }) { onSwitch(a) }
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 4) {
+                                    Text(model.shortDisplayName(a)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                    DesktopMark(model: model, account: a)
                                 }
-                                Spacer(minLength: 0)
+                                subtitle(a, st, size: 10)
                             }
-                            if st.loggedIn {
-                                QuotaMeters(st: st, remaining: model.showRemaining, spacing: 16)
-                            } else {
-                                Text("登录已失效，需要重新登录").font(.system(size: 11)).foregroundStyle(.orange)
-                            }
+                            Spacer(minLength: 0)
+                        }
+                        if st.loggedIn {
+                            QuotaMeters(st: st, remaining: model.showRemaining, spacing: 16)
+                        } else {
+                            Text("登录已失效，点上面的图标在终端里重新登录").font(.system(size: 11)).foregroundStyle(.orange)
                         }
                     }
                 }
@@ -395,12 +393,16 @@ struct WidgetView: View {
             }
         } else {
             let pick = widgetSelection(model.store.accounts, liveId: model.live?.id, capacity: 8)
+            let roomy = pick.shown.count + (pick.hidden.isEmpty ? 0 : 1) <= 6        // 行数不多时字和按钮放大一点
             VStack(alignment: .leading, spacing: 0) {
                 header(12)
-                Spacer(minLength: 8)
-                VStack(spacing: 8) {
-                    ForEach(pick.shown) { a in accountLine(a, badge: 24).frame(height: 28) }
-                    if !pick.hidden.isEmpty { moreButton(pick.hidden, "还有 \(pick.hidden.count) 个账号") }
+                ForEach(pick.shown) { a in
+                    Spacer(minLength: 6)
+                    accountLine(a, badge: roomy ? 30 : 24, name: roomy ? 15 : 13).frame(height: roomy ? 36 : 28)
+                }
+                if !pick.hidden.isEmpty {
+                    Spacer(minLength: 6)
+                    moreButton(pick.hidden, "还有 \(pick.hidden.count) 个账号")
                 }
                 Spacer(minLength: 0)
             }

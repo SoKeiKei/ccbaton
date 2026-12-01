@@ -191,6 +191,13 @@ struct SettingsView: View {
                 }
             }
 
+            FormSection(title: "登录到期提醒", icon: "clock.badge.exclamationmark", tint: .orange) {
+                FormRow(title: "登录快到期时提醒",
+                        subtitle: "每次登录约 30 天有效，从登录那天算起，天天用也不会延长。还剩 3 天内在卡片上提示并弹一次通知，24 小时内再弹一次。", subtitleLines: 3) {
+                    SwitchControl(title: "登录快到期时提醒", isOn: bind({ model.expiryRemindOn }, { model.setExpiryRemind($0) }))
+                }
+            }
+
             FormSection(title: "桌面小组件", icon: "rectangle.on.rectangle", tint: .blue) {
                 // 尺寸和开关放在同一行：一个开关单独占一行太空，分两行又显得长
                 FormRow(title: "显示小组件") {

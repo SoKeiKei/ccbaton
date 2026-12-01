@@ -133,6 +133,8 @@ struct EditView: View {
                         Text("移除账号…").foregroundStyle(model.removalBlocker(current) == nil ? Color.red : Color.secondary)
                     }
                     .disabled(model.removalBlocker(current) != nil)
+                    Button("重新登录") { model.relogin(current) }
+                        .help("登录过期或想换一份新登录时用：在终端里登录这个账号。用同一个邮箱登录，不会多出一个账号")
                     if !current.label.isEmpty {
                         Button("恢复默认名称") { name = "" ; save() }
                     }
